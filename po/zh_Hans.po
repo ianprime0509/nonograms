@@ -1,0 +1,104 @@
+# Chinese translations for Nonograms package.
+# Copyright (C) 2026 Nonograms contributors
+# This file is distributed under the same license as the Nonograms package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Nonograms 0.0.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-21 15:12-0500\n"
+"PO-Revision-Date: 2026-12-21 15:12-0500\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: data/dev.ianjohnson.Nonograms.desktop:3
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:8 data/resources/ui/window.ui:4
+#: data/resources/ui/window.ui:20
+msgid "Nonograms"
+msgstr "Nonograms"
+
+#: data/dev.ianjohnson.Nonograms.desktop:4
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:9
+msgid "Solve nonogram puzzles"
+msgstr "解决数码填字谜题"
+
+#: data/dev.ianjohnson.Nonograms.desktop:6
+msgid "picross;paint-by-number;puzzle"
+msgstr "picross;按数字绘画;谜题"
+
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:14
+msgid ""
+"Nonograms (also known as Picross or paint-by-number puzzles) are logic-based "
+"puzzles in which a picture is constructed on a grid from row and column "
+"clues."
+msgstr ""
+"Nonograms（也称为 Picross 或按数字绘画谜题）是基于逻辑的谜题，玩家需要根据行和列的提示在网格上构建图像。"
+
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:23
+msgid "picross"
+msgstr "picross"
+
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:24
+msgid "paint-by-number"
+msgstr "按数字绘画"
+
+#: data/resources/ui/window.ui:26
+msgid "Main menu"
+msgstr "主菜单"
+
+#: data/resources/ui/window.ui:33
+msgid "About this puzzle"
+msgstr "关于此谜题"
+
+#: data/resources/ui/window.ui:97
+msgid "Library"
+msgstr "谜题库"
+
+#: data/resources/ui/window.ui:130 src/main.zig:235
+msgid "Puzzles"
+msgstr "谜题"
+
+#: data/resources/ui/window.ui:175
+msgid "Open"
+msgstr "打开"
+
+#: data/resources/ui/window.ui:181
+msgid "Clear"
+msgstr "清除"
+
+#: data/resources/ui/window.ui:187
+msgid "About"
+msgstr "关于"
+
+#: src/main.zig:177 src/main.zig:183
+msgid "Failed to read library"
+msgstr "读取库失败"
+
+#: src/main.zig:187
+msgid "Failed to add default puzzles to library"
+msgstr "无法将默认谜题添加到库中"
+
+#: src/main.zig:197 src/main.zig:258
+msgid "Untitled"
+msgstr "未命名"
+
+#: src/main.zig:218
+msgid "Failed to load puzzle"
+msgstr "加载谜题失败"
+
+#: src/main.zig:236
+msgid "Untitled puzzle set"
+msgstr "未命名的谜题集"
+
+#: src/main.zig:272
+msgid "Untitled puzzle"
+msgstr "未命名的谜题"
+
+#: src/main.zig:302
+msgid "Open Puzzle"
+msgstr "打开谜题"
