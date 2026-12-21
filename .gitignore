@@ -1,7 +1,6 @@
 .zig-cache
 zig-cache
 zig-out
+zig-pkg
 *.pbn
 !puzzles/*.pbn
-zig-pkg
-mise.toml
