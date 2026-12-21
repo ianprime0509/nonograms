@@ -89,6 +89,13 @@ pub fn build(b: *std.Build) !void {
     });
     test_step.dependOn(&exe_test.step);
 
+    for (linguas) |lingua| {
+        const po_validate = b.addSystemCommand(&.{ "msgfmt", "--check", "-o", "/dev/null" });
+        po_validate.addFileArg(b.path(b.fmt("po/{s}.po", .{lingua})));
+        po_validate.expectExitCode(0);
+        test_step.dependOn(&po_validate.step);
+    }
+
     const metainfo_validate = b.addSystemCommand(&.{ "appstreamcli", "validate", "--no-net", "--strict" });
     metainfo_validate.addFileArg(metainfo);
     metainfo_validate.expectExitCode(0);
