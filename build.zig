@@ -49,6 +49,8 @@ pub fn build(b: *std.Build) !void {
 
     const linguas = readLinguas(b);
 
+    installTranslations(b, locale_dir, linguas);
+
     const metainfo = generateMetainfo(b, linguas);
     const metainfo_install = b.addInstallFileWithDir(metainfo, metainfo_dir, b.fmt("{s}.metainfo.xml", .{app_id}));
     b.getInstallStep().dependOn(&metainfo_install.step);
@@ -139,6 +141,16 @@ fn readLinguas(b: *std.Build) []const []const u8 {
         }
     }
     return linguas.toOwnedSlice(b.allocator) catch @panic("OOM");
+}
+
+fn installTranslations(b: *std.Build, locale_dir: std.Build.InstallDir, linguas: []const []const u8) void {
+    for (linguas) |lingua| {
+        const msgfmt = b.addSystemCommand(&.{"msgfmt"});
+        msgfmt.addFileArg(b.path(b.fmt("po/{s}.po", .{lingua})));
+        const mo = msgfmt.addPrefixedOutputFileArg("-o", "dev.ianjohnson.Nonograms.mo");
+        const install = b.addInstallFileWithDir(mo, locale_dir, b.fmt("{s}/LC_MESSAGES/dev.ianjohnson.Nonograms.mo", .{lingua}));
+        b.getInstallStep().dependOn(&install.step);
+    }
 }
 
 fn generateMetainfo(b: *std.Build, linguas: []const []const u8) std.Build.LazyPath {
