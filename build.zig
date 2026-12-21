@@ -125,9 +125,7 @@ pub fn build(b: *std.Build) !void {
 
 fn readLinguas(b: *std.Build) []const []const u8 {
     const max_bytes = 16 * 1024; // 16KB
-    var io = std.Io.Threaded.init(b.allocator, .{});
-    defer io.deinit();
-    const raw = std.Io.Dir.cwd().readFileAlloc(io.io(), b.pathFromRoot("po/LINGUAS"), b.allocator, std.Io.Limit.limited(max_bytes)) catch |err|
+    const raw = std.Io.Dir.cwd().readFileAlloc(b.graph.io, b.pathFromRoot("po/LINGUAS"), b.allocator, std.Io.Limit.limited(max_bytes)) catch |err|
         std.debug.panic("failed to read LINGUAS: {}", .{err});
 
     var linguas: std.ArrayList([]const u8) = .empty;
