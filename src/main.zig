@@ -28,8 +28,8 @@ pub fn main(init: std.process.Init) !void {
     intl.setTextDomain(package);
 
     const app = Application.new();
-    const args_vec = init.minimal.args.vector;
-    const status = gio.Application.run(app.as(gio.Application), @intCast(args_vec.len), @ptrCast(@constCast(args_vec.ptr)));
+    const argv = init.minimal.args.vector;
+    const status = gio.Application.run(app.as(gio.Application), @intCast(argv.len), @ptrCast(@constCast(argv.ptr)));
     std.process.exit(@intCast(status));
 }
 
