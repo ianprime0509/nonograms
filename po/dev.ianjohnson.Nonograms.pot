@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Nonograms 0.0.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2024-11-27 10:09-0500\n"
+"POT-Creation-Date: 2026-12-21 15:07-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,13 +18,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: data/dev.ianjohnson.Nonograms.desktop:3
-#: data/dev.ianjohnson.Nonograms.metainfo.xml:6 data/resources/ui/window.ui:4
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:8 data/resources/ui/window.ui:4
 #: data/resources/ui/window.ui:20
 msgid "Nonograms"
 msgstr ""
 
 #: data/dev.ianjohnson.Nonograms.desktop:4
-#: data/dev.ianjohnson.Nonograms.metainfo.xml:7
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:9
 msgid "Solve nonogram puzzles"
 msgstr ""
 
@@ -32,8 +32,19 @@ msgstr ""
 msgid "picross;paint-by-number;puzzle"
 msgstr ""
 
-#: data/dev.ianjohnson.Nonograms.metainfo.xml:12
-msgid "Ian Johnson"
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:14
+msgid ""
+"Nonograms (also known as Picross or paint-by-number puzzles) are logic-based "
+"puzzles in which a picture is constructed on a grid from row and column "
+"clues."
+msgstr ""
+
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:23
+msgid "picross"
+msgstr ""
+
+#: data/dev.ianjohnson.Nonograms.metainfo.xml:24
+msgid "paint-by-number"
 msgstr ""
 
 #: data/resources/ui/window.ui:26
@@ -48,7 +59,7 @@ msgstr ""
 msgid "Library"
 msgstr ""
 
-#: data/resources/ui/window.ui:130 src/main.zig:225
+#: data/resources/ui/window.ui:130 src/main.zig:235
 msgid "Puzzles"
 msgstr ""
 
@@ -64,38 +75,30 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: src/main.zig:166 src/main.zig:172
+#: src/main.zig:177 src/main.zig:183
 msgid "Failed to read library"
 msgstr ""
 
-#: src/main.zig:176
+#: src/main.zig:187
 msgid "Failed to add default puzzles to library"
 msgstr ""
 
-#: src/main.zig:186 src/main.zig:247
+#: src/main.zig:197 src/main.zig:258
 msgid "Untitled"
 msgstr ""
 
-#: src/main.zig:208
+#: src/main.zig:218
 msgid "Failed to load puzzle"
 msgstr ""
 
-#: src/main.zig:226
+#: src/main.zig:236
 msgid "Untitled puzzle set"
 msgstr ""
 
-#: src/main.zig:261
+#: src/main.zig:272
 msgid "Untitled puzzle"
 msgstr ""
 
-#: src/main.zig:290
+#: src/main.zig:302
 msgid "Open Puzzle"
-msgstr ""
-
-#: src/main.zig:293
-msgid "_Open"
-msgstr ""
-
-#: src/main.zig:294
-msgid "_Cancel"
 msgstr ""

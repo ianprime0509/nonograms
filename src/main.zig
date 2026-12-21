@@ -16,7 +16,7 @@ const c_allocator = std.heap.c_allocator;
 const mem = std.mem;
 const oom = @import("util.zig").oom;
 
-const package = "nonograms";
+const package = "dev.ianjohnson.Nonograms";
 
 var global_io: std.Io = undefined;
 

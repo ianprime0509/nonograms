@@ -112,7 +112,7 @@ pub fn build(b: *std.Build) !void {
         "-f",
         b.pathFromRoot(b.pathJoin(&.{ "po", "POTFILES.in" })),
         "-o",
-        b.pathFromRoot(b.pathJoin(&.{ "po", "nonograms.pot" })),
+        b.pathFromRoot(b.pathJoin(&.{ "po", "dev.ianjohnson.Nonograms.pot" })),
         "--package-name=Nonograms",
         "--package-version=0.0.0", // TODO: use real version once we can import build.zig.zon
         "--copyright-holder=Nonograms contributors",
