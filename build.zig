@@ -1,17 +1,18 @@
 const std = @import("std");
 const gobject_build = @import("gobject");
 
+const version = @import("./build.zig.zon").version;
+
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    const devel = optimize == .Debug;
+    const devel = optimize == .debug;
     const app_id = "dev.ianjohnson.Nonograms";
 
     const gobject = b.dependency("gobject", .{});
     const libpbn = b.dependency("libpbn", .{}).module("libpbn");
 
-    const data_dir: std.Build.InstallDir = .{ .custom = "share" };
     const locale_dir: std.Build.InstallDir = .{ .custom = "share/locale" };
     const metainfo_dir: std.Build.InstallDir = .{ .custom = "share/metainfo" };
     const desktop_dir: std.Build.InstallDir = .{ .custom = "share/applications" };
@@ -19,7 +20,7 @@ pub fn build(b: *std.Build) !void {
     const build_options = b.addOptions();
     build_options.addOption(bool, "devel", devel);
     build_options.addOption([:0]const u8, "app_id", app_id);
-    build_options.addOption([]const u8, "locale_dir", b.getInstallPath(locale_dir, ""));
+    build_options.addOptionPathDirectory("locale_dir", b.graph.path(.install_prefix, locale_dir.custom));
 
     const mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -47,15 +48,17 @@ pub fn build(b: *std.Build) !void {
     });
     b.installArtifact(exe);
 
-    const linguas = readLinguas(b);
+    const install_translations = installTranslations(b, locale_dir);
+    b.getInstallStep().dependOn(install_translations);
+    // The share/locale directory must be created first, or the cache check for adding it as an
+    // option value will fail.
+    build_options.step.dependOn(install_translations);
 
-    installTranslations(b, locale_dir, linguas);
-
-    const metainfo = generateMetainfo(b, linguas);
+    const metainfo = generateMetainfo(b);
     const metainfo_install = b.addInstallFileWithDir(metainfo, metainfo_dir, b.fmt("{s}.metainfo.xml", .{app_id}));
     b.getInstallStep().dependOn(&metainfo_install.step);
 
-    const desktop = generateDesktop(b, linguas);
+    const desktop = generateDesktop(b);
     const desktop_install = b.addInstallFileWithDir(desktop, desktop_dir, b.fmt("{s}.desktop", .{app_id}));
     b.getInstallStep().dependOn(&desktop_install.step);
 
@@ -106,81 +109,77 @@ pub fn build(b: *std.Build) !void {
     desktop_validate.expectExitCode(0);
     test_step.dependOn(&desktop_validate.step);
 
-    const exe_run = b.addRunArtifact(exe);
+    // std.Build.Step.Run.setEnvironmentVariable does not support lazy path values. This is a
+    // workaround for that.
+    const exe_run = b.addSystemCommand(&.{"env"});
     exe_run.step.dependOn(b.getInstallStep());
-    if (b.args) |args| {
-        exe_run.addArgs(args);
-    }
-    exe_run.setEnvironmentVariable("XDG_DATA_HOME", b.getInstallPath(data_dir, "."));
+    exe_run.addPrefixedDirectoryArg("XDG_DATA_HOME=", b.graph.path(.install_prefix, "share"));
+    exe_run.addArtifactArg(exe);
+    exe_run.addPassthruArgs();
 
     const exe_run_step = b.step("run", "Run the app");
     exe_run_step.dependOn(&exe_run.step);
 
     const run_xgettext = b.addSystemCommand(&.{
         "xgettext",
-        "-f",
-        b.pathFromRoot(b.pathJoin(&.{ "po", "POTFILES.in" })),
-        "-o",
-        b.pathFromRoot(b.pathJoin(&.{ "po", "dev.ianjohnson.Nonograms.pot" })),
         "--package-name=Nonograms",
-        "--package-version=0.0.0", // TODO: use real version once we can import build.zig.zon
+        "--package-version=" ++ version,
         "--copyright-holder=Nonograms contributors",
     });
+    run_xgettext.addPrefixedFileArg("-f", b.path("po/POTFILES.in"));
+    run_xgettext.addPrefixedFileArg("-o", b.path("po/dev.ianjohnson.Nonograms.pot"));
 
     const xgettext_step = b.step("xgettext", "Generate nonograms.pot using xgettext");
     xgettext_step.dependOn(&run_xgettext.step);
 }
 
-fn readLinguas(b: *std.Build) []const []const u8 {
-    const max_bytes = 16 * 1024; // 16KB
-    const raw = std.Io.Dir.cwd().readFileAlloc(b.graph.io, b.pathFromRoot("po/LINGUAS"), b.allocator, std.Io.Limit.limited(max_bytes)) catch |err|
-        std.debug.panic("failed to read LINGUAS: {}", .{err});
-
-    var linguas: std.ArrayList([]const u8) = .empty;
-    defer linguas.deinit(b.allocator);
-    var lines = std.mem.splitScalar(u8, raw, '\n');
+const linguas = linguas: {
+    var ls: []const []const u8 = &.{};
+    var lines = std.mem.splitScalar(u8, @embedFile("./po/LINGUAS"), '\n');
     while (lines.next()) |line| {
         const trimmed_line = std.mem.trim(u8, line, &std.ascii.whitespace);
         if (std.mem.startsWith(u8, trimmed_line, "#")) continue;
         var items = std.mem.tokenizeAny(u8, trimmed_line, &std.ascii.whitespace);
         while (items.next()) |item| {
-            linguas.append(b.allocator, item) catch @panic("OOM");
+            ls = ls ++ @as([]const []const u8, &.{item});
         }
     }
-    return linguas.toOwnedSlice(b.allocator) catch @panic("OOM");
-}
+    break :linguas ls;
+};
 
-fn installTranslations(b: *std.Build, locale_dir: std.Build.InstallDir, linguas: []const []const u8) void {
+fn installTranslations(b: *std.Build, locale_dir: std.Build.InstallDir) *std.Build.Step {
+    const install_translations = b.step("install-translations", "Install translations");
     for (linguas) |lingua| {
         const msgfmt = b.addSystemCommand(&.{"msgfmt"});
         msgfmt.addFileArg(b.path(b.fmt("po/{s}.po", .{lingua})));
         const mo = msgfmt.addPrefixedOutputFileArg("-o", "dev.ianjohnson.Nonograms.mo");
         const install = b.addInstallFileWithDir(mo, locale_dir, b.fmt("{s}/LC_MESSAGES/dev.ianjohnson.Nonograms.mo", .{lingua}));
-        b.getInstallStep().dependOn(&install.step);
+        install_translations.dependOn(&install.step);
     }
+    return install_translations;
 }
 
-fn generateMetainfo(b: *std.Build, linguas: []const []const u8) std.Build.LazyPath {
+fn generateMetainfo(b: *std.Build) std.Build.LazyPath {
     const base = b.path("data/dev.ianjohnson.Nonograms.metainfo.xml");
 
     const translate = b.addSystemCommand(&.{ "msgfmt", "--xml" });
-    addPoDependencies(b, translate, linguas);
+    addPoDependencies(b, translate);
     translate.addPrefixedDirectoryArg("-d", b.path("po"));
     translate.addPrefixedFileArg("--template=", base);
     return translate.addPrefixedOutputFileArg("-o", "dev.ianjohnson.Nonograms.metainfo.xml");
 }
 
-fn generateDesktop(b: *std.Build, linguas: []const []const u8) std.Build.LazyPath {
+fn generateDesktop(b: *std.Build) std.Build.LazyPath {
     const base = b.path("data/dev.ianjohnson.Nonograms.desktop");
 
     const translate = b.addSystemCommand(&.{ "msgfmt", "--desktop" });
-    addPoDependencies(b, translate, linguas);
+    addPoDependencies(b, translate);
     translate.addPrefixedDirectoryArg("-d", b.path("po"));
     translate.addPrefixedFileArg("--template=", base);
     return translate.addPrefixedOutputFileArg("-o", "dev.ianjohnson.Nonograms.desktop");
 }
 
-fn addPoDependencies(b: *std.Build, run: *std.Build.Step.Run, linguas: []const []const u8) void {
+fn addPoDependencies(b: *std.Build, run: *std.Build.Step.Run) void {
     for (linguas) |lingua| {
         run.addFileInput(b.path(b.fmt("po/{s}.po", .{lingua})));
     }

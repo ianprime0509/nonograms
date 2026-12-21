@@ -2,7 +2,7 @@
     .name = .nonograms,
     .version = "0.0.0",
     .fingerprint = 0xe326218998fb7f12, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .paths = .{
         "data",
         "po",
@@ -16,16 +16,16 @@
     },
     .dependencies = .{
         .gobject = .{
-            .url = "https://github.com/ianprime0509/zig-gobject/releases/download/v0.3.2/bindings-gnome50.tar.zst",
-            .hash = "gobject-0.3.2-Skun7LD1fwF1wmLVmZnH0Qx_Bhkmfau25skjhPLoljHj",
+            .url = "https://github.com/ianprime0509/zig-gobject/releases/download/v0.3.3/bindings-gnome51.tar.zst",
+            .hash = "gobject-0.3.3-Skun7BSkgwFJklCK6blRc9Oi3XMZlBPb722pEADAA5Oz",
         },
         .libintl = .{
             .url = "git+https://github.com/ianprime0509/zig-libintl?ref=main#99ed7bde57400894ef90a2fdeb45518bf1f975c8",
             .hash = "libintl-0.0.0-ZIc29-glAAAkl5EQRCaI0_Qc5JHTLVhzgs6wQ8tJQmNt",
         },
         .libpbn = .{
-            .url = "git+https://github.com/ianprime0509/libpbn?ref=main#964660435b1669ecc83a234dc8e62ab1fdc80ae3",
-            .hash = "libpbn-0.0.0-TQi21dj_AAC_hlpwORtZb12AZJZocyeFx65cH-L5IHNf",
+            .url = "git+https://github.com/ianprime0509/libpbn?ref=main#135fb356a0f2a1d101f552099bc8aec784e96f8f",
+            .hash = "libpbn-0.0.0-TQi21QwAAQArUB85Jj9d4e-0tqsgJ9s75rLOR1pKAsfv",
         },
     },
 }
