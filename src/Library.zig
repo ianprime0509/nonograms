@@ -48,7 +48,7 @@ pub fn load(parent_allocator: Allocator, io: std.Io) !Library {
         defer puzzle_set.deinit();
         try entries.append(allocator, .{
             .path = try std.fs.path.joinZ(allocator, &.{ library_path, child.name }),
-            .title = if (puzzle_set.title(.root)) |title| try allocator.dupeZ(u8, title) else null,
+            .title = if (puzzle_set.title(.root)) |title| try allocator.dupeSentinel(u8, title, 0) else null,
         });
     }
 

@@ -25,11 +25,11 @@ const State = struct {
     fn load(set: *pbn.PuzzleSet, puzzle: pbn.Puzzle.Index) Allocator.Error!State {
         var max_row_hints: usize = 0;
         for (0..set.rowCount(puzzle)) |i| {
-            max_row_hints = @max(max_row_hints, set.rowClueCount(puzzle, @enumFromInt(i)));
+            max_row_hints = @max(max_row_hints, set.rowClueCount(puzzle, @fromBackingInt(@intCast(i))));
         }
         var max_column_hints: usize = 0;
         for (0..set.columnCount(puzzle)) |j| {
-            max_column_hints = @max(max_column_hints, set.columnClueCount(puzzle, @enumFromInt(j)));
+            max_column_hints = @max(max_column_hints, set.columnClueCount(puzzle, @fromBackingInt(@intCast(j))));
         }
 
         const saved_solution = try set.getOrAddSavedSolution(puzzle);
@@ -236,7 +236,7 @@ pub const View = extern struct {
 
     pub fn clear(view: *View) void {
         const state = &(view.private().state orelse return);
-        @memcpy(view.private().cleared_cells, state.set.images.items[@intFromEnum(state.image.index)..][0 .. state.image.rows * state.image.columns]);
+        @memcpy(view.private().cleared_cells, state.set.images.items[@backingInt(state.image.index)..][0 .. state.image.rows * state.image.columns]);
         state.set.imageClear(state.image);
         state.solved = false;
         gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
@@ -244,7 +244,7 @@ pub const View = extern struct {
 
     pub fn undoClear(view: *View) void {
         const state = &(view.private().state orelse return);
-        @memcpy(state.set.images.items[@intFromEnum(state.image.index)..][0 .. state.image.rows * state.image.columns], view.private().cleared_cells);
+        @memcpy(state.set.images.items[@backingInt(state.image.index)..][0 .. state.image.rows * state.image.columns], view.private().cleared_cells);
         state.solved = state.isSolved();
         // No solved signal is emitted here to prevent repeated completion
         // popups.
@@ -282,19 +282,19 @@ pub const View = extern struct {
         font.setSize(@intFromFloat(pango_scale * dims.tile_size / 2));
         layout.setFontDescription(font);
         for (0..state.image.rows) |i| {
-            const row: pbn.ClueLine.Index = @enumFromInt(i);
+            const row: pbn.ClueLine.Index = @fromBackingInt(@intCast(i));
             const row_len = state.set.rowClueCount(state.image.puzzle, row);
             for (0..row_len) |n| {
                 const pos = dims.tilePosition(state.max_column_hints + i, state.max_row_hints - row_len + n);
-                drawClue(cr, layout, state.set.rowClue(state.image.puzzle, row, @enumFromInt(n)), pos, dims, state);
+                drawClue(cr, layout, state.set.rowClue(state.image.puzzle, row, @fromBackingInt(@intCast(n))), pos, dims, state);
             }
         }
         for (0..state.image.columns) |j| {
-            const column: pbn.ClueLine.Index = @enumFromInt(j);
+            const column: pbn.ClueLine.Index = @fromBackingInt(@intCast(j));
             const column_len = state.set.columnClueCount(state.image.puzzle, column);
             for (0..column_len) |n| {
                 const pos = dims.tilePosition(state.max_column_hints - column_len + n, state.max_row_hints + j);
-                drawClue(cr, layout, state.set.columnClue(state.image.puzzle, column, @enumFromInt(n)), pos, dims, state);
+                drawClue(cr, layout, state.set.columnClue(state.image.puzzle, column, @fromBackingInt(@intCast(n))), pos, dims, state);
             }
         }
     }
@@ -303,7 +303,7 @@ pub const View = extern struct {
         var buf: [32]u8 = undefined;
         const color = state.set.color(state.image.puzzle, clue.color);
         setSourceColor(cr, color);
-        const text = std.fmt.bufPrintZ(&buf, "{}", .{clue.count}) catch unreachable;
+        const text = std.fmt.bufPrintSentinel(&buf, "{}", .{clue.count}, 0) catch unreachable;
         layout.setText(text, -1);
         var w: c_int = undefined;
         var h: c_int = undefined;
@@ -317,12 +317,12 @@ pub const View = extern struct {
     }
 
     fn drawTile(cr: *cairo.Context, cell: pbn.Cell, pos: Point, dims: Dimensions, state: State) void {
-        const bg_color: pbn.Color.Index, const fg_color: ?pbn.Color.Index = if (@popCount(@intFromEnum(cell)) != 1)
+        const bg_color: pbn.Color.Index, const fg_color: ?pbn.Color.Index = if (@popCount(@backingInt(cell)) != 1)
             .{ .background, null }
-        else if (@ctz(@intFromEnum(cell)) == 0)
+        else if (@ctz(@backingInt(cell)) == 0)
             .{ .background, .default }
         else
-            .{ @enumFromInt(@ctz(@intFromEnum(cell))), null };
+            .{ @fromBackingInt(@intCast(@ctz(@backingInt(cell)))), null };
         setSourceColor(cr, state.set.color(state.image.puzzle, bg_color));
         cr.rectangle(pos.x, pos.y, dims.tile_size, dims.tile_size);
         cr.fill();
@@ -532,7 +532,7 @@ pub const View = extern struct {
 
     fn handleColorSelected(_: *ColorPicker, color: c_int, view: *View) callconv(.c) void {
         const state = &(view.private().state orelse return);
-        state.selected_color = if (color >= 0) @enumFromInt(color) else null;
+        state.selected_color = if (color >= 0) @fromBackingInt(@intCast(color)) else null;
     }
 
     fn setColor(view: *View, row: usize, column: usize, color: ?pbn.Color.Index) void {
@@ -664,19 +664,19 @@ pub const ColorPicker = extern struct {
 
         var last_button: *gtk.ToggleButton = none_button.as(gtk.ToggleButton);
         for (0..set.colorCount(puzzle), 1..) |index, number| {
-            const color = set.color(puzzle, @enumFromInt(index));
+            const color = set.color(puzzle, @fromBackingInt(@intCast(index)));
             const button = ColorButton.new(color, null, number);
             gtk.ToggleButton.setGroup(button.as(gtk.ToggleButton), last_button);
             picker.private().box.append(button.as(gtk.Widget));
             last_button = button.as(gtk.ToggleButton);
-            if (index == @intFromEnum(pbn.Color.Index.default)) {
+            if (index == @backingInt(pbn.Color.Index.default)) {
                 gtk.ToggleButton.setActive(button.as(gtk.ToggleButton), 1);
             }
             _ = gtk.ToggleButton.signals.toggled.connect(
                 button,
                 *ButtonToggleData,
                 &handleButtonToggled,
-                ButtonToggleData.new(picker, @enumFromInt(index)),
+                ButtonToggleData.new(picker, @fromBackingInt(@intCast(index))),
                 .{ .destroyData = ButtonToggleData.destroy },
             );
             buttons.append(allocator, button) catch oom();
@@ -716,7 +716,7 @@ pub const ColorPicker = extern struct {
         signals.color_selected.impl.emit(
             data.picker,
             null,
-            .{if (data.color) |color| @intCast(@intFromEnum(color)) else -1},
+            .{if (data.color) |color| @intCast(@backingInt(color)) else -1},
             null,
         );
     }
@@ -828,7 +828,7 @@ pub const ColorButton = extern struct {
         layout.setFontDescription(font);
 
         var buf: [32]u8 = undefined;
-        const text = std.fmt.bufPrintZ(&buf, "{}", .{button.private().key_number}) catch unreachable;
+        const text = std.fmt.bufPrintSentinel(&buf, "{}", .{button.private().key_number}, 0) catch unreachable;
         layout.setText(text, -1);
         var tw: c_int = undefined;
         var th: c_int = undefined;
