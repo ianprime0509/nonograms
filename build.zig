@@ -17,10 +17,11 @@ pub fn build(b: *std.Build) !void {
     const metainfo_dir: std.Build.InstallDir = .{ .custom = "share/metainfo" };
     const desktop_dir: std.Build.InstallDir = .{ .custom = "share/applications" };
     const icon_dir: std.Build.InstallDir = .{ .custom = "share/icons" };
+    const dbus_service_dir: std.Build.InstallDir = .{ .custom = "share/dbus-1/services" };
     const build_options = b.addOptions();
     build_options.addOption(bool, "devel", devel);
     build_options.addOption([:0]const u8, "app_id", app_id);
-    build_options.addOptionPathDirectory("locale_dir", b.graph.path(.install_prefix, locale_dir.custom));
+    build_options.addOptionPathDirectory("locale_dir", b.graph.path(.deployed_prefix, locale_dir.custom));
 
     const mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -46,7 +47,8 @@ pub fn build(b: *std.Build) !void {
         .name = "nonograms",
         .root_module = mod,
     });
-    b.installArtifact(exe);
+    const exe_install = b.addInstallArtifact(exe, .{});
+    b.getInstallStep().dependOn(&exe_install.step);
 
     const install_translations = installTranslations(b, locale_dir);
     b.getInstallStep().dependOn(install_translations);
@@ -61,6 +63,10 @@ pub fn build(b: *std.Build) !void {
     const desktop = generateDesktop(b);
     const desktop_install = b.addInstallFileWithDir(desktop, desktop_dir, b.fmt("{s}.desktop", .{app_id}));
     b.getInstallStep().dependOn(&desktop_install.step);
+
+    const dbus_service = generateDBusService(b, exe_install);
+    const dbus_service_install = b.addInstallFileWithDir(dbus_service, dbus_service_dir, b.fmt("{s}.service", .{app_id}));
+    b.getInstallStep().dependOn(&dbus_service_install.step);
 
     const scalable_icon = if (devel)
         b.path("data/icons/hicolor/scalable/apps/dev.ianjohnson.Nonograms.Devel.svg")
@@ -183,4 +189,23 @@ fn addPoDependencies(b: *std.Build, run: *std.Build.Step.Run) void {
     for (linguas) |lingua| {
         run.addFileInput(b.path(b.fmt("po/{s}.po", .{lingua})));
     }
+}
+
+fn generateDBusService(b: *std.Build, exe_install: *std.Build.Step.InstallArtifact) std.Build.LazyPath {
+    const mod = b.createModule(.{
+        .root_source_file = b.path("build/generate_dbus_service.zig"),
+        .target = b.graph.host,
+        .optimize = .Debug,
+    });
+    const exe = b.addExecutable(.{
+        .name = "generate_dbus_service",
+        .root_module = mod,
+    });
+    const run = b.addRunArtifact(exe);
+    run.addFileArg(b.graph.path(.deployed_bin, "nonograms"));
+    // The output binary must be installed first, or the cache check for adding it as an argument
+    // will fail.
+    // TODO: this doesn't make much sense given the use of deployed_bin
+    run.step.dependOn(&exe_install.step);
+    return run.captureStdOut(.{});
 }

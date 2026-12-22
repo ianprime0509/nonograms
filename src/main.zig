@@ -253,7 +253,7 @@ const ApplicationWindow = extern struct {
             gtk.Widget.setVisible(win.private().info_source.as(gtk.Widget), 0);
         }
         for (1..puzzle_set.puzzles.items.len) |puzzle_index| {
-            const puzzle: pbn.Puzzle.Index = @enumFromInt(puzzle_index);
+            const puzzle: pbn.Puzzle.Index = @fromBackingInt(@intCast(puzzle_index));
             const action_row = adw.ActionRow.new();
             adw.PreferencesRow.setTitle(action_row.as(adw.PreferencesRow), puzzle_set.title(puzzle) orelse intl.gettext("Untitled"));
             gtk.ListBoxRow.setActivatable(action_row.as(gtk.ListBoxRow), 1);
@@ -359,7 +359,7 @@ const ApplicationWindow = extern struct {
 
     fn handlePuzzleRowActivated(_: *gtk.ListBox, row: *gtk.ListBoxRow, win: *ApplicationWindow) callconv(.c) void {
         const state = &(win.private().puzzle_state orelse return);
-        state.puzzle = @enumFromInt(row.getIndex() + 1);
+        state.puzzle = @fromBackingInt(@intCast(row.getIndex() + 1));
         win.loadPuzzle();
     }
 
