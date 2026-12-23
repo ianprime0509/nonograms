@@ -137,6 +137,8 @@ pub const View = extern struct {
         color_picker: *ColorPicker,
         draw_start: Point,
         keyboard_drawing: bool,
+        drag_erasing: bool,
+        keyboard_erasing: bool,
         dimensions: ?Dimensions,
         state: ?State,
         cleared_cells: []pbn.Cell,
@@ -399,6 +401,14 @@ pub const View = extern struct {
 
     fn handleDragBegin(_: *gtk.GestureDrag, x: f64, y: f64, view: *View) callconv(.c) void {
         view.private().draw_start = .{ .x = x, .y = y };
+        view.private().drag_erasing = false;
+        if (view.private().state) |state| {
+            if (view.private().dimensions) |dims| {
+                if (dims.positionTile(x, y)) |tile| {
+                    view.private().drag_erasing = shouldErase(state, tile.row, tile.column);
+                }
+            }
+        }
         view.handleDrag(x, y, true);
         // If the user clicks the drawing area, it is assumed they want to focus
         // it for future interactions
@@ -424,7 +434,7 @@ pub const View = extern struct {
         const state = view.private().state orelse return;
         const dims = view.private().dimensions orelse return;
         const tile = dims.positionTile(x, y) orelse return;
-        view.setColor(tile.row, tile.column, if (primary) state.selected_color else null);
+        view.setColor(tile.row, tile.column, if (primary) state.selected_color else null, primary and view.private().drag_erasing);
     }
 
     fn handleResize(_: *gtk.DrawingArea, width: c_int, height: c_int, view: *View) callconv(.c) void {
@@ -497,7 +507,14 @@ pub const View = extern struct {
     }
 
     fn handleKeyboardDrawStart(view: *View) void {
+        if (view.private().keyboard_drawing) return;
         view.private().keyboard_drawing = true;
+        view.private().keyboard_erasing = false;
+        if (view.private().state) |state| {
+            if (state.hover_tile) |hover_tile| {
+                view.private().keyboard_erasing = shouldErase(state, hover_tile.row, hover_tile.column);
+            }
+        }
         view.handleDrawIfDrawing();
     }
 
@@ -509,7 +526,7 @@ pub const View = extern struct {
         if (!view.private().keyboard_drawing) return;
         const state = &(view.private().state orelse return);
         const hover_tile = state.hover_tile orelse return;
-        view.setColor(hover_tile.row, hover_tile.column, state.selected_color);
+        view.setColor(hover_tile.row, hover_tile.column, state.selected_color, view.private().keyboard_erasing);
     }
 
     fn computeDimensions(state: State, width_int: c_int, height_int: c_int) Dimensions {
@@ -535,18 +552,31 @@ pub const View = extern struct {
         state.selected_color = if (color >= 0) @fromBackingInt(@intCast(color)) else null;
     }
 
-    fn setColor(view: *View, row: usize, column: usize, color: ?pbn.Color.Index) void {
+    fn shouldErase(state: State, row: usize, column: usize) bool {
+        const color = state.selected_color orelse return false;
+        if (color == .background) return false;
+        const real_row, const real_column = state.tilePosition(row, column) orelse return false;
+        return state.set.imageGet(state.image, real_row, real_column) == pbn.Cell.only(color);
+    }
+
+    fn setColor(view: *View, row: usize, column: usize, color: ?pbn.Color.Index, erasing: bool) void {
         const state = &(view.private().state orelse return);
         if (state.solved) {
             return;
         }
         const real_row, const real_column = state.tilePosition(row, column) orelse return;
-        const cell: pbn.Cell = if (color == null)
+        const effective_color: ?pbn.Color.Index = if (erasing) blk: {
+            const selected = color orelse return;
+            if (selected == .background) return;
+            if (state.set.imageGet(state.image, real_row, real_column) != pbn.Cell.only(selected)) return;
+            break :blk .background;
+        } else color;
+        const cell: pbn.Cell = if (effective_color == null)
             .only(.background)
-        else if (color == .background)
+        else if (effective_color == .background)
             state.set.colorMask(state.image.puzzle)
         else
-            .only(color.?);
+            .only(effective_color.?);
         state.set.imageSet(state.image, real_row, real_column, cell);
         if (state.isSolved()) {
             state.solved = true;
