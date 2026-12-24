@@ -551,10 +551,11 @@ pub const View = extern struct {
     }
 
     fn shouldErase(state: State, row: usize, column: usize) bool {
-        const color = state.selected_color orelse return false;
-        if (color == .background) return false;
         const real_row, const real_column = state.tilePosition(row, column) orelse return false;
-        return state.set.imageGet(state.image, real_row, real_column) == pbn.Cell.only(color);
+        const cell = state.set.imageGet(state.image, real_row, real_column);
+        const color = state.selected_color orelse return cell == pbn.Cell.only(.background);
+        if (color == .background) return false;
+        return cell == pbn.Cell.only(color);
     }
 
     fn setColor(view: *View, row: usize, column: usize, color: ?pbn.Color.Index, erasing: bool) void {
@@ -564,9 +565,8 @@ pub const View = extern struct {
         }
         const real_row, const real_column = state.tilePosition(row, column) orelse return;
         const effective_color: ?pbn.Color.Index = if (erasing) blk: {
-            const selected = color orelse return;
-            if (selected == .background) return;
-            if (state.set.imageGet(state.image, real_row, real_column) != pbn.Cell.only(selected)) return;
+            const need: pbn.Cell = .only(color orelse .background);
+            if (state.set.imageGet(state.image, real_row, real_column) != need) return;
             break :blk .background;
         } else color;
         const cell: pbn.Cell = if (effective_color == null)
