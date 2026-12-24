@@ -14,7 +14,6 @@ const Library = @import("Library.zig");
 const View = view.View;
 const c_allocator = std.heap.c_allocator;
 const mem = std.mem;
-const oom = @import("util.zig").oom;
 
 const package = "dev.ianjohnson.Nonograms";
 
@@ -373,7 +372,7 @@ const ApplicationWindow = extern struct {
         const path = std.mem.span(state.file.getPath() orelse return);
         var rendered: std.Io.Writer.Allocating = .init(c_allocator);
         defer rendered.deinit();
-        state.set.render(c_allocator, &rendered.writer) catch oom();
+        state.set.render(c_allocator, &rendered.writer) catch @panic("OOM");
         std.Io.Dir.cwd().writeFile(global_io, .{
             .sub_path = path,
             .data = rendered.written(),

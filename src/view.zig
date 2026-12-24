@@ -7,11 +7,9 @@ const cairo = @import("cairo");
 const pango = @import("pango");
 const pangocairo = @import("pangocairo");
 const pbn = @import("libpbn");
-const util = @import("util.zig");
 const mem = std.mem;
 const Allocator = mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
-const oom = util.oom;
 
 const State = struct {
     set: *pbn.PuzzleSet,
@@ -226,9 +224,9 @@ pub const View = extern struct {
         _ = view.private().arena.reset(.retain_capacity);
         const allocator = view.private().arena.allocator();
 
-        const state = State.load(set, puzzle) catch oom();
+        const state = State.load(set, puzzle) catch @panic("OOM");
         view.private().state = state;
-        view.private().cleared_cells = allocator.alloc(pbn.Cell, state.image.rows * state.image.columns) catch oom();
+        view.private().cleared_cells = allocator.alloc(pbn.Cell, state.image.rows * state.image.columns) catch @panic("OOM");
         @memset(view.private().cleared_cells, set.colorMask(puzzle));
         view.private().dimensions = null;
         gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
@@ -690,7 +688,7 @@ pub const ColorPicker = extern struct {
             ButtonToggleData.new(picker, null),
             .{ .destroyData = ButtonToggleData.destroy },
         );
-        buttons.append(allocator, none_button) catch oom();
+        buttons.append(allocator, none_button) catch @panic("OOM");
 
         var last_button: *gtk.ToggleButton = none_button.as(gtk.ToggleButton);
         for (0..set.colorCount(puzzle), 1..) |index, number| {
@@ -709,10 +707,10 @@ pub const ColorPicker = extern struct {
                 ButtonToggleData.new(picker, @fromBackingInt(@intCast(index))),
                 .{ .destroyData = ButtonToggleData.destroy },
             );
-            buttons.append(allocator, button) catch oom();
+            buttons.append(allocator, button) catch @panic("OOM");
         }
 
-        picker.private().buttons = buttons.toOwnedSlice(allocator) catch oom();
+        picker.private().buttons = buttons.toOwnedSlice(allocator) catch @panic("OOM");
     }
 
     pub fn activateButton(picker: *ColorPicker, n: usize) void {
