@@ -34,7 +34,7 @@ pub fn load(parent_allocator: Allocator, io: std.Io) !Library {
     var entries: std.ArrayList(Entry) = .empty;
     var library_dir_iter = library_dir.iterate();
     while (try library_dir_iter.next(io)) |child| {
-        if (child.kind != .file or !mem.endsWith(u8, child.name, ".pbn")) {
+        if (child.kind != .file or !(mem.endsWith(u8, child.name, ".pbn") or mem.endsWith(u8, child.name, ".xml"))) {
             continue;
         }
 
