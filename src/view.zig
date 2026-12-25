@@ -486,7 +486,7 @@ pub const View = extern struct {
             gdk.KEY_7 => view.handleColorKeyPressed(7),
             gdk.KEY_8 => view.handleColorKeyPressed(8),
             gdk.KEY_9 => view.handleColorKeyPressed(9),
-            gdk.KEY_0 => view.handleColorKeyPressed(0),
+            gdk.KEY_0, gdk.KEY_grave => view.handleColorKeyPressed(0),
             gdk.KEY_space => view.handleKeyboardDrawStart(),
             else => return 0,
         }
