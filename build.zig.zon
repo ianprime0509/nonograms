@@ -24,8 +24,8 @@
             .hash = "libintl-0.0.0-ZIc29-glAAAkl5EQRCaI0_Qc5JHTLVhzgs6wQ8tJQmNt",
         },
         .libpbn = .{
-            .url = "git+https://github.com/ianprime0509/libpbn?ref=main#88957083101fa012ba04f146364d573ccd92b738",
-            .hash = "libpbn-0.0.0-TQi21U0XAQBmi9Yx8-WQ4Q6EwxiekAFFcRNtNlJRg6yO",
+            .url = "git+https://github.com/ianprime0509/libpbn?ref=main#7712a6a0afc8becd4b3b8a897e75cef408bbaeef",
+            .hash = "libpbn-0.0.0-TQi21fQgAQAoMht0V_tO2N6GPcNS4MT25tuDT6q2QaZ8",
         },
     },
 }
