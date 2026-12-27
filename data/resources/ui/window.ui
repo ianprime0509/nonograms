@@ -178,6 +178,10 @@
     </section>
     <section>
       <item>
+        <attribute name="label" translatable="yes">Save</attribute>
+        <attribute name="action">win.save</attribute>
+      </item>
+      <item>
         <attribute name="label" translatable="yes">Clear</attribute>
         <attribute name="action">win.clear</attribute>
       </item>

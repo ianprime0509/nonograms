@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Nonograms 0.0.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 15:12-0500\n"
+"POT-Creation-Date: 2026-12-26 21:32-0500\n"
 "PO-Revision-Date: 2026-12-21 15:12-0500\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -37,7 +37,8 @@ msgid ""
 "puzzles in which a picture is constructed on a grid from row and column "
 "clues."
 msgstr ""
-"Nonograms（也称为 Picross 或按数字绘画谜题）是基于逻辑的谜题，玩家需要根据行和列的提示在网格上构建图像。"
+"Nonograms（也称为 Picross 或按数字绘画谜题）是基于逻辑的谜题，玩家需要根据行"
+"和列的提示在网格上构建图像。"
 
 #: data/dev.ianjohnson.Nonograms.metainfo.xml:23
 msgid "picross"
@@ -59,7 +60,7 @@ msgstr "关于此谜题"
 msgid "Library"
 msgstr "谜题库"
 
-#: data/resources/ui/window.ui:130 src/main.zig:235
+#: data/resources/ui/window.ui:130 src/main.zig:245
 msgid "Puzzles"
 msgstr "谜题"
 
@@ -68,37 +69,53 @@ msgid "Open"
 msgstr "打开"
 
 #: data/resources/ui/window.ui:181
+msgid "Save"
+msgstr "保存"
+
+#: data/resources/ui/window.ui:185
 msgid "Clear"
 msgstr "清除"
 
-#: data/resources/ui/window.ui:187
+#: data/resources/ui/window.ui:191
 msgid "About"
 msgstr "关于"
 
-#: src/main.zig:177 src/main.zig:183
+#: src/main.zig:186 src/main.zig:192
 msgid "Failed to read library"
 msgstr "读取库失败"
 
-#: src/main.zig:187
+#: src/main.zig:196
 msgid "Failed to add default puzzles to library"
 msgstr "无法将默认谜题添加到库中"
 
-#: src/main.zig:197 src/main.zig:258
+#: src/main.zig:206 src/main.zig:268
 msgid "Untitled"
 msgstr "未命名"
 
-#: src/main.zig:218
+#: src/main.zig:228
 msgid "Failed to load puzzle"
 msgstr "加载谜题失败"
 
-#: src/main.zig:236
+#: src/main.zig:246
 msgid "Untitled puzzle set"
 msgstr "未命名的谜题集"
 
-#: src/main.zig:272
+#: src/main.zig:283
 msgid "Untitled puzzle"
 msgstr "未命名的谜题"
 
-#: src/main.zig:302
+#: src/main.zig:314
 msgid "Open Puzzle"
 msgstr "打开谜题"
+
+#: src/main.zig:342
+msgid "Saved"
+msgstr "已保存"
+
+#: src/main.zig:434
+msgid "Failed to save puzzle: "
+msgstr "保存谜题失败： "
+
+#: src/main.zig:437
+msgid "Failed to save puzzle"
+msgstr "保存谜题失败"

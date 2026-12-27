@@ -55,6 +55,8 @@ const Application = extern struct {
 
     fn activateImpl(app: *Application) callconv(.c) void {
         const win = ApplicationWindow.new(app);
+        const accels: [2]?[*:0]const u8 = .{ "<Control>s", null };
+        gtk.Application.setAccelsForAction(app.as(gtk.Application), "win.save", @ptrCast(&accels));
         gtk.Window.present(win.as(gtk.Window));
     }
 
@@ -95,6 +97,8 @@ const ApplicationWindow = extern struct {
         info_source: *gtk.Label,
         puzzle_state: ?PuzzleState,
         clear_action: *gio.SimpleAction,
+        save_action: *gio.SimpleAction,
+        autosave_source_id: c_uint = 0,
 
         var offset: c_int = 0;
     };
@@ -138,6 +142,11 @@ const ApplicationWindow = extern struct {
         gio.ActionMap.addAction(win.as(gio.ActionMap), clear.as(gio.Action));
         _ = gio.SimpleAction.signals.activate.connect(clear, *ApplicationWindow, &handleClearAction, win, .{});
         win.private().clear_action = clear;
+        const save = gio.SimpleAction.new("save", null);
+        gio.SimpleAction.setEnabled(save, 0);
+        gio.ActionMap.addAction(win.as(gio.ActionMap), save.as(gio.Action));
+        _ = gio.SimpleAction.signals.activate.connect(save, *ApplicationWindow, &handleSaveAction, win, .{});
+        win.private().save_action = save;
         const about = gio.SimpleAction.new("about", null);
         _ = gio.SimpleAction.signals.activate.connect(about, *ApplicationWindow, &handleAboutAction, win, .{});
         gio.ActionMap.addAction(win.as(gio.ActionMap), about.as(gio.Action));
@@ -163,6 +172,7 @@ const ApplicationWindow = extern struct {
     }
 
     fn finalize(win: *ApplicationWindow) callconv(.c) void {
+        win.stopAutosave();
         if (win.private().library) |*library| library.deinit();
         if (win.private().puzzle_state) |*puzzle| puzzle.deinit();
         gobject.Object.virtual_methods.finalize.call(Class.parent, win.as(Parent));
@@ -202,7 +212,8 @@ const ApplicationWindow = extern struct {
         gtk.Stack.setVisibleChildName(win.private().stack, "library");
         gtk.Widget.setVisible(win.private().library_menu_button.as(gtk.Widget), 0);
         gtk.Widget.setVisible(win.private().info_menu_button.as(gtk.Widget), 0);
-        gio.SimpleAction.setEnabled(win.private().clear_action, 0);
+        win.setPuzzleActionsEnabled(false);
+        win.stopAutosave();
     }
 
     fn openFile(win: *ApplicationWindow, file: *gio.File) void {
@@ -262,7 +273,8 @@ const ApplicationWindow = extern struct {
         gtk.Stack.setVisibleChildName(win.private().stack, "puzzle_selector");
         gtk.Widget.setVisible(win.private().library_menu_button.as(gtk.Widget), 1);
         gtk.Widget.setVisible(win.private().info_menu_button.as(gtk.Widget), 1);
-        gio.SimpleAction.setEnabled(win.private().clear_action, 0);
+        win.setPuzzleActionsEnabled(false);
+        win.stopAutosave();
     }
 
     fn loadPuzzle(win: *ApplicationWindow) void {
@@ -292,7 +304,8 @@ const ApplicationWindow = extern struct {
         gtk.Stack.setVisibleChildName(win.private().stack, "view");
         gtk.Widget.setVisible(win.private().library_menu_button.as(gtk.Widget), 1);
         gtk.Widget.setVisible(win.private().info_menu_button.as(gtk.Widget), 1);
-        gio.SimpleAction.setEnabled(win.private().clear_action, 1);
+        win.setPuzzleActionsEnabled(true);
+        win.startAutosave();
     }
 
     fn handleOpenAction(_: *gio.SimpleAction, _: ?*glib.Variant, win: *ApplicationWindow) callconv(.c) void {
@@ -324,6 +337,12 @@ const ApplicationWindow = extern struct {
         adw.ToastOverlay.addToast(win.private().toast_overlay, toast);
     }
 
+    fn handleSaveAction(_: *gio.SimpleAction, _: ?*glib.Variant, win: *ApplicationWindow) callconv(.c) void {
+        if (win.saveCurrentImage()) {
+            adw.ToastOverlay.addToast(win.private().toast_overlay, adw.Toast.new(intl.gettext("Saved")));
+        }
+    }
+
     fn handleUndoClear(toast: *adw.Toast, win: *ApplicationWindow) callconv(.c) void {
         adw.Toast.dismiss(toast);
         win.private().view.undoClear();
@@ -336,12 +355,13 @@ const ApplicationWindow = extern struct {
     }
 
     fn handleCloseRequest(win: *ApplicationWindow, _: ?*anyopaque) callconv(.c) c_int {
-        win.saveCurrentImage();
+        win.stopAutosave();
+        _ = win.saveCurrentImage();
         return 0;
     }
 
     fn handleLibraryMenuButtonClicked(_: *gtk.Button, win: *ApplicationWindow) callconv(.c) void {
-        win.saveCurrentImage();
+        _ = win.saveCurrentImage();
         win.loadLibrary();
     }
 
@@ -367,16 +387,58 @@ const ApplicationWindow = extern struct {
         adw.ToastOverlay.addToast(win.private().toast_overlay, adw.Toast.new(state.set.description(state.puzzle) orelse "Congratulations!"));
     }
 
-    fn saveCurrentImage(win: *ApplicationWindow) void {
-        const state = win.private().puzzle_state orelse return;
-        const path = std.mem.span(state.file.getPath() orelse return);
+    fn setPuzzleActionsEnabled(win: *ApplicationWindow, enabled: bool) void {
+        gio.SimpleAction.setEnabled(win.private().clear_action, if (enabled) 1 else 0);
+        gio.SimpleAction.setEnabled(win.private().save_action, if (enabled) 1 else 0);
+    }
+
+    fn startAutosave(win: *ApplicationWindow) void {
+        win.stopAutosave();
+        win.private().autosave_source_id = glib.timeoutAddSeconds(60, handleAutosaveTimeout, win);
+    }
+
+    fn stopAutosave(win: *ApplicationWindow) void {
+        if (win.private().autosave_source_id != 0) {
+            _ = glib.Source.remove(win.private().autosave_source_id);
+            win.private().autosave_source_id = 0;
+        }
+    }
+
+    fn handleAutosaveTimeout(user_data: ?*anyopaque) callconv(.c) c_int {
+        const win: *ApplicationWindow = @ptrCast(@alignCast(user_data.?));
+        _ = win.saveCurrentImage();
+        return @intFromBool(glib.SOURCE_CONTINUE);
+    }
+
+    fn saveCurrentImage(win: *ApplicationWindow) bool {
+        const state = win.private().puzzle_state orelse return false;
+        const path = std.mem.span(state.file.getPath() orelse return false);
         var rendered: std.Io.Writer.Allocating = .init(c_allocator);
         defer rendered.deinit();
-        state.set.render(c_allocator, &rendered.writer) catch @panic("OOM");
+        state.set.render(c_allocator, &rendered.writer) catch |err| {
+            win.showSaveError(err);
+            return false;
+        };
         std.Io.Dir.cwd().writeFile(global_io, .{
             .sub_path = path,
             .data = rendered.written(),
-        }) catch return; // TODO: error handling
+        }) catch |err| {
+            win.showSaveError(err);
+            return false;
+        };
+        return true;
+    }
+
+    fn showSaveError(win: *ApplicationWindow, err: anyerror) void {
+        const message = std.mem.concatWithSentinel(c_allocator, u8, &.{
+            intl.gettext("Failed to save puzzle: "),
+            @errorName(err),
+        }, 0) catch {
+            adw.ToastOverlay.addToast(win.private().toast_overlay, adw.Toast.new(intl.gettext("Failed to save puzzle")));
+            return;
+        };
+        defer c_allocator.free(message);
+        adw.ToastOverlay.addToast(win.private().toast_overlay, adw.Toast.new(message));
     }
 
     fn private(win: *ApplicationWindow) *Private {
