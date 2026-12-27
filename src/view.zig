@@ -303,7 +303,10 @@ pub const View = extern struct {
         var buf: [32]u8 = undefined;
         const color = state.set.color(state.image.puzzle, clue.color);
         setSourceColor(cr, color);
-        const text = std.fmt.bufPrintSentinel(&buf, "{}", .{clue.count}, 0) catch unreachable;
+        const text = switch (clue.count) {
+            .unknown => "■",
+            _ => |n| std.fmt.bufPrintSentinel(&buf, "{}", .{@backingInt(n)}, 0) catch unreachable,
+        };
         layout.setText(text, -1);
         var w: c_int = undefined;
         var h: c_int = undefined;
