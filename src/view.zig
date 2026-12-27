@@ -32,7 +32,6 @@ const State = struct {
 
         const saved_solution = try set.getOrAddSavedSolution(puzzle);
         const saved_image = set.savedSolutionImage(puzzle, saved_solution);
-
         var state: State = .{
             .set = set,
             .image = saved_image,
@@ -133,17 +132,27 @@ pub const View = extern struct {
         box: *gtk.Box,
         drawing_area: *gtk.DrawingArea,
         color_picker: *ColorPicker,
+        solution_label: *gtk.Label,
+        solution_description: ?[:0]const u8,
+        solve_animating: bool = false,
+        solved_visual: bool = false,
+        solve_progress: f64 = 0,
+        solve_anim_start: i64 = 0,
+        solve_timeout_id: c_uint = 0,
         draw_start: Point,
         keyboard_drawing: bool,
         drag_erasing: bool,
         keyboard_erasing: bool,
         dimensions: ?Dimensions,
+        solved_dimensions: ?Dimensions,
         state: ?State,
         cleared_cells: []pbn.Cell,
         arena: ArenaAllocator,
 
         var offset: c_int = 0;
     };
+
+    const solve_anim_duration_us = 400_000;
 
     const rules = [_]Rule{
         .{ .inc = 1, .weight = 0.1 },
@@ -158,14 +167,6 @@ pub const View = extern struct {
         .parent_class = &Class.parent,
         .private = .{ .Type = Private, .offset = &Private.offset },
     });
-
-    pub const signals = struct {
-        pub const solved = struct {
-            pub const name = "solved";
-            pub const connect = impl.connect;
-            const impl = gobject.ext.defineSignal(name, View, &.{}, void);
-        };
-    };
 
     pub fn new() *View {
         return View.newWith(.{});
@@ -211,30 +212,52 @@ pub const View = extern struct {
     }
 
     fn dispose(view: *View) callconv(.c) void {
+        view.stopSolveAnimation();
         gtk.Widget.disposeTemplate(view.as(gtk.Widget), getGObjectType());
         gobject.Object.virtual_methods.dispose.call(Class.parent, view.as(Parent));
     }
 
     fn finalize(view: *View) callconv(.c) void {
+        view.stopSolveAnimation();
         view.private().arena.deinit();
         gobject.Object.virtual_methods.finalize.call(Class.parent, view.as(Parent));
     }
 
     pub fn load(view: *View, set: *pbn.PuzzleSet, puzzle: pbn.Puzzle.Index) void {
+        view.stopSolveAnimation();
         _ = view.private().arena.reset(.retain_capacity);
         const allocator = view.private().arena.allocator();
 
         const state = State.load(set, puzzle) catch @panic("OOM");
         view.private().state = state;
+        view.private().solution_description = if (set.description(puzzle)) |description|
+            allocator.dupeSentinel(u8, description, 0) catch @panic("OOM")
+        else
+            null;
         view.private().cleared_cells = allocator.alloc(pbn.Cell, state.image.rows * state.image.columns) catch @panic("OOM");
         @memset(view.private().cleared_cells, set.colorMask(puzzle));
         view.private().dimensions = null;
+        view.private().solved_dimensions = null;
+        // A puzzle that is already solved is shown in the solved state
+        // immediately, without the solve transition.
+        view.private().solved_visual = state.solved;
+        view.private().solve_progress = if (state.solved) 1 else 0;
+        if (state.solved) {
+            view.showSolutionLabel();
+        } else {
+            view.hideSolutionLabel();
+        }
         gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
 
         view.private().color_picker.setColors(state.set, state.image.puzzle);
     }
 
     pub fn clear(view: *View) void {
+        view.stopSolveAnimation();
+        view.private().solved_visual = false;
+        view.private().solve_progress = 0;
+        view.private().solved_dimensions = null;
+        view.hideSolutionLabel();
         const state = &(view.private().state orelse return);
         @memcpy(view.private().cleared_cells, state.set.images.items[@backingInt(state.image.index)..][0 .. state.image.rows * state.image.columns]);
         state.set.imageClear(state.image);
@@ -243,36 +266,73 @@ pub const View = extern struct {
     }
 
     pub fn undoClear(view: *View) void {
+        view.stopSolveAnimation();
+        view.private().solved_dimensions = null;
         const state = &(view.private().state orelse return);
         @memcpy(state.set.images.items[@backingInt(state.image.index)..][0 .. state.image.rows * state.image.columns], view.private().cleared_cells);
         state.solved = state.isSolved();
-        // No solved signal is emitted here to prevent repeated completion
-        // popups.
+        // Restoring a solved puzzle shows the solved state immediately,
+        // without the solve transition.
+        view.private().solved_visual = state.solved;
+        view.private().solve_progress = if (state.solved) 1 else 0;
+        if (state.solved) {
+            view.showSolutionLabel();
+        } else {
+            view.hideSolutionLabel();
+        }
         gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
     }
 
     fn draw(_: *gtk.DrawingArea, cr: *cairo.Context, width: c_int, height: c_int, user_data: ?*anyopaque) callconv(.c) void {
         const view: *View = @ptrCast(@alignCast(user_data));
         const state = view.private().state orelse return;
-        const dims = view.private().dimensions orelse blk: {
-            const computed = computeDimensions(state, width, height);
-            view.private().dimensions = computed;
-            break :blk computed;
-        };
+        const dims = view.unsolvedDimensions(width, height);
 
         if (dims.tile_size <= 0) return;
 
-        drawRules(cr, dims, state);
+        const progress: f64 = if (view.private().solved_visual) 1 else view.private().solve_progress;
+        const fade = 1 - progress;
+
+        if (fade > 0) drawRules(cr, dims, state, fade);
+
+        // Tile geometry: in the solved view the clue margins are excluded,
+        // so the board is fitted to the puzzle cells alone and centred.
+        // During the transition the puzzle-cell origin and tile size are
+        // interpolated between the two layouts.
+        const tile_dims: Dimensions, const tile_expand: f64, const tile_offset: usize, const tile_offset_col: usize = if (view.private().solved_visual) blk: {
+            const solved_dims = view.solvedDimensions(width, height);
+            if (solved_dims.tile_size <= 0) return;
+            break :blk .{ solved_dims, Dimensions.gap_frac * solved_dims.tile_size, 0, 0 };
+        } else if (view.private().solve_animating) blk: {
+            const solved_dims = view.solvedDimensions(width, height);
+            if (solved_dims.tile_size <= 0) return;
+            const start_pitch = dims.tile_size + Dimensions.gap_frac * dims.tile_size;
+            const start_origin = Point{
+                .x = dims.board_pos.x + @as(f64, @floatFromInt(state.max_row_hints)) * start_pitch,
+                .y = dims.board_pos.y + @as(f64, @floatFromInt(state.max_column_hints)) * start_pitch,
+            };
+            const interp_dims: Dimensions = .{
+                .board_pos = .{
+                    .x = start_origin.x + (solved_dims.board_pos.x - start_origin.x) * progress,
+                    .y = start_origin.y + (solved_dims.board_pos.y - start_origin.y) * progress,
+                },
+                .tile_size = dims.tile_size + (solved_dims.tile_size - dims.tile_size) * progress,
+            };
+            break :blk .{ interp_dims, progress * Dimensions.gap_frac * interp_dims.tile_size, 0, 0 };
+        } else blk: {
+            break :blk .{ dims, 0, state.max_column_hints, state.max_row_hints };
+        };
 
         for (0..state.image.rows) |i| {
             for (0..state.image.columns) |j| {
-                const pos = dims.tilePosition(i + state.max_column_hints, j + state.max_row_hints);
-                drawTile(cr, state.set.imageGet(state.image, i, j), pos, dims, state);
+                const pos = tile_dims.tilePosition(i + tile_offset, j + tile_offset_col);
+                drawTile(cr, state.set.imageGet(state.image, i, j), pos, tile_dims, state, tile_expand, fade);
             }
         }
 
-        drawHover(cr, dims, state);
+        if (!view.private().solve_animating and !view.private().solved_visual) drawHover(cr, dims, state);
 
+        if (fade == 0) return;
         const layout = pangocairo.createLayout(cr);
         defer layout.unref();
         const pango_scale: f64 = @floatFromInt(pango.SCALE);
@@ -286,7 +346,7 @@ pub const View = extern struct {
             const row_len = state.set.rowClueCount(state.image.puzzle, row);
             for (0..row_len) |n| {
                 const pos = dims.tilePosition(state.max_column_hints + i, state.max_row_hints - row_len + n);
-                drawClue(cr, layout, state.set.rowClue(state.image.puzzle, row, @fromBackingInt(@intCast(n))), pos, dims, state);
+                drawClue(cr, layout, state.set.rowClue(state.image.puzzle, row, @fromBackingInt(@intCast(n))), pos, dims, state, fade);
             }
         }
         for (0..state.image.columns) |j| {
@@ -294,15 +354,15 @@ pub const View = extern struct {
             const column_len = state.set.columnClueCount(state.image.puzzle, column);
             for (0..column_len) |n| {
                 const pos = dims.tilePosition(state.max_column_hints - column_len + n, state.max_row_hints + j);
-                drawClue(cr, layout, state.set.columnClue(state.image.puzzle, column, @fromBackingInt(@intCast(n))), pos, dims, state);
+                drawClue(cr, layout, state.set.columnClue(state.image.puzzle, column, @fromBackingInt(@intCast(n))), pos, dims, state, fade);
             }
         }
     }
 
-    fn drawClue(cr: *cairo.Context, layout: *pango.Layout, clue: pbn.Clue, pos: Point, dims: Dimensions, state: State) void {
+    fn drawClue(cr: *cairo.Context, layout: *pango.Layout, clue: pbn.Clue, pos: Point, dims: Dimensions, state: State, alpha: f64) void {
         var buf: [32]u8 = undefined;
         const color = state.set.color(state.image.puzzle, clue.color);
-        setSourceColor(cr, color);
+        setSourceColorAlpha(cr, color, alpha);
         const text = switch (clue.count) {
             .unknown => "■",
             _ => |n| std.fmt.bufPrintSentinel(&buf, "{}", .{@backingInt(n)}, 0) catch unreachable,
@@ -319,7 +379,7 @@ pub const View = extern struct {
         pangocairo.showLayout(cr, layout);
     }
 
-    fn drawTile(cr: *cairo.Context, cell: pbn.Cell, pos: Point, dims: Dimensions, state: State) void {
+    fn drawTile(cr: *cairo.Context, cell: pbn.Cell, pos: Point, dims: Dimensions, state: State, expand: f64, fade: f64) void {
         const bg_color: pbn.Color.Index, const fg_color: ?pbn.Color.Index = if (@popCount(@backingInt(cell)) != 1)
             .{ .background, null }
         else if (@ctz(@backingInt(cell)) == 0)
@@ -327,54 +387,56 @@ pub const View = extern struct {
         else
             .{ @fromBackingInt(@intCast(@ctz(@backingInt(cell)))), null };
         setSourceColor(cr, state.set.color(state.image.puzzle, bg_color));
-        cr.rectangle(pos.x, pos.y, dims.tile_size, dims.tile_size);
+        cr.rectangle(pos.x - expand / 2, pos.y - expand / 2, dims.tile_size + expand, dims.tile_size + expand);
         cr.fill();
 
-        if (fg_color) |index| {
-            setSourceColor(cr, state.set.color(state.image.puzzle, index));
-            cr.setLineWidth(Dimensions.gap_frac * dims.tile_size);
-            cr.moveTo(pos.x + dims.tile_size * 0.25, pos.y + dims.tile_size * 0.25);
-            cr.lineTo(pos.x + dims.tile_size * 0.75, pos.y + dims.tile_size * 0.75);
-            cr.stroke();
-            cr.moveTo(pos.x + dims.tile_size * 0.75, pos.y + dims.tile_size * 0.25);
-            cr.lineTo(pos.x + dims.tile_size * 0.25, pos.y + dims.tile_size * 0.75);
-            cr.stroke();
+        if (fade > 0) {
+            if (fg_color) |index| {
+                setSourceColorAlpha(cr, state.set.color(state.image.puzzle, index), fade);
+                cr.setLineWidth(Dimensions.gap_frac * dims.tile_size);
+                cr.moveTo(pos.x + dims.tile_size * 0.25, pos.y + dims.tile_size * 0.25);
+                cr.lineTo(pos.x + dims.tile_size * 0.75, pos.y + dims.tile_size * 0.75);
+                cr.stroke();
+                cr.moveTo(pos.x + dims.tile_size * 0.75, pos.y + dims.tile_size * 0.25);
+                cr.lineTo(pos.x + dims.tile_size * 0.25, pos.y + dims.tile_size * 0.75);
+                cr.stroke();
+            }
         }
     }
 
-    fn drawRules(cr: *cairo.Context, dims: Dimensions, state: State) void {
+    fn drawRules(cr: *cairo.Context, dims: Dimensions, state: State, alpha: f64) void {
         for (rules) |rule| {
             var i: usize = 0;
             while (i < state.image.rows) : (i += rule.inc) {
-                drawRowRule(cr, i, rule.weight, dims, state);
+                drawRowRule(cr, i, rule.weight, dims, state, alpha);
             }
             var j: usize = 0;
             while (j < state.image.columns) : (j += rule.inc) {
-                drawColumnRule(cr, j, rule.weight, dims, state);
+                drawColumnRule(cr, j, rule.weight, dims, state, alpha);
             }
         }
     }
 
-    fn drawRowRule(cr: *cairo.Context, row: usize, weight: f64, dims: Dimensions, state: State) void {
+    fn drawRowRule(cr: *cairo.Context, row: usize, weight: f64, dims: Dimensions, state: State, alpha: f64) void {
         var start = dims.tilePosition(state.max_column_hints + row, 0);
         start.y -= 0.5 * Dimensions.gap_frac * dims.tile_size;
         var end = dims.tilePosition(state.max_column_hints + row, state.max_row_hints + state.image.columns);
         end.x -= Dimensions.gap_frac * dims.tile_size;
         end.y -= 0.5 * Dimensions.gap_frac * dims.tile_size;
-        drawRule(cr, start, end, weight, dims);
+        drawRule(cr, start, end, weight, dims, alpha);
     }
 
-    fn drawColumnRule(cr: *cairo.Context, column: usize, weight: f64, dims: Dimensions, state: State) void {
+    fn drawColumnRule(cr: *cairo.Context, column: usize, weight: f64, dims: Dimensions, state: State, alpha: f64) void {
         var start = dims.tilePosition(0, state.max_row_hints + column);
         start.x -= 0.5 * Dimensions.gap_frac * dims.tile_size;
         var end = dims.tilePosition(state.max_column_hints + state.image.rows, state.max_row_hints + column);
         end.x -= 0.5 * Dimensions.gap_frac * dims.tile_size;
         end.y -= Dimensions.gap_frac * dims.tile_size;
-        drawRule(cr, start, end, weight, dims);
+        drawRule(cr, start, end, weight, dims, alpha);
     }
 
-    fn drawRule(cr: *cairo.Context, start: Point, end: Point, weight: f64, dims: Dimensions) void {
-        cr.setSourceRgb(1 - weight, 1 - weight, 1 - weight);
+    fn drawRule(cr: *cairo.Context, start: Point, end: Point, weight: f64, dims: Dimensions, alpha: f64) void {
+        cr.setSourceRgba(1 - weight, 1 - weight, 1 - weight, alpha);
         cr.moveTo(start.x, start.y);
         cr.lineTo(end.x, end.y);
         cr.setLineWidth(Dimensions.gap_frac * dims.tile_size);
@@ -440,7 +502,22 @@ pub const View = extern struct {
 
     fn handleResize(_: *gtk.DrawingArea, width: c_int, height: c_int, view: *View) callconv(.c) void {
         const state = view.private().state orelse return;
-        view.private().dimensions = computeDimensions(state, width, height);
+        view.private().dimensions = computeDimensions(state, width, height, true);
+        view.private().solved_dimensions = computeDimensions(state, width, height, false);
+    }
+
+    fn unsolvedDimensions(view: *View, width: c_int, height: c_int) Dimensions {
+        if (view.private().dimensions) |dims| return dims;
+        const dims = computeDimensions(view.private().state.?, width, height, true);
+        view.private().dimensions = dims;
+        return dims;
+    }
+
+    fn solvedDimensions(view: *View, width: c_int, height: c_int) Dimensions {
+        if (view.private().solved_dimensions) |dims| return dims;
+        const dims = computeDimensions(view.private().state.?, width, height, false);
+        view.private().solved_dimensions = dims;
+        return dims;
     }
 
     fn handlePointerMotion(_: *gtk.EventControllerMotion, x: f64, y: f64, view: *View) callconv(.c) void {
@@ -530,11 +607,11 @@ pub const View = extern struct {
         view.setColor(hover_tile.row, hover_tile.column, state.selected_color, view.private().keyboard_erasing);
     }
 
-    fn computeDimensions(state: State, width_int: c_int, height_int: c_int) Dimensions {
+    fn computeDimensions(state: State, width_int: c_int, height_int: c_int, include_hints: bool) Dimensions {
         const width: f64 = @floatFromInt(width_int);
         const height: f64 = @floatFromInt(height_int);
-        const rows: f64 = @floatFromInt(state.image.rows + state.max_column_hints);
-        const columns: f64 = @floatFromInt(state.image.columns + state.max_row_hints);
+        const rows: f64 = @floatFromInt(state.image.rows + if (include_hints) state.max_column_hints else 0);
+        const columns: f64 = @floatFromInt(state.image.columns + if (include_hints) state.max_row_hints else 0);
 
         const max_tile_height = height / (rows + Dimensions.gap_frac * rows + Dimensions.gap_frac);
         const max_tile_width = width / (columns + Dimensions.gap_frac * columns + Dimensions.gap_frac);
@@ -581,9 +658,60 @@ pub const View = extern struct {
         state.set.imageSet(state.image, real_row, real_column, cell);
         if (state.isSolved()) {
             state.solved = true;
-            signals.solved.impl.emit(view, null, .{}, null);
+            gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
+            view.startSolveAnimation();
+        } else {
+            gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
         }
+    }
+
+    fn startSolveAnimation(view: *View) void {
+        view.stopSolveAnimation();
+        view.private().solve_anim_start = glib.getMonotonicTime();
+        view.private().solve_progress = 0;
+        view.private().solve_animating = true;
+        view.private().solve_timeout_id = glib.timeoutAdd(16, handleSolveAnimTimeout, view);
+    }
+
+    fn stopSolveAnimation(view: *View) void {
+        if (view.private().solve_timeout_id != 0) {
+            _ = glib.Source.remove(view.private().solve_timeout_id);
+            view.private().solve_timeout_id = 0;
+        }
+        view.private().solve_animating = false;
+    }
+
+    fn showSolutionLabel(view: *View) void {
+        if (view.private().solution_description) |description| {
+            gtk.Label.setLabel(view.private().solution_label, description);
+            gtk.Widget.setVisible(view.private().solution_label.as(gtk.Widget), 1);
+        } else {
+            view.hideSolutionLabel();
+        }
+    }
+
+    fn hideSolutionLabel(view: *View) void {
+        gtk.Widget.setVisible(view.private().solution_label.as(gtk.Widget), 0);
+    }
+
+    fn handleSolveAnimTimeout(user_data: ?*anyopaque) callconv(.c) c_int {
+        const view: *View = @ptrCast(@alignCast(user_data.?));
+        if (!view.private().solve_animating) return @intFromBool(glib.SOURCE_REMOVE);
+        const elapsed_us = glib.getMonotonicTime() - view.private().solve_anim_start;
+        const t: f64 = @floatFromInt(@min(elapsed_us, solve_anim_duration_us));
+        const fraction = t / @as(f64, @floatFromInt(solve_anim_duration_us));
+        view.private().solve_progress = fraction * fraction * (3 - 2 * fraction);
         gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
+        if (elapsed_us >= solve_anim_duration_us) {
+            view.private().solve_animating = false;
+            view.private().solve_timeout_id = 0;
+            view.private().solved_visual = true;
+            view.private().solve_progress = 1;
+            view.showSolutionLabel();
+            gtk.Widget.queueDraw(view.private().drawing_area.as(gtk.Widget));
+            return @intFromBool(glib.SOURCE_REMOVE);
+        }
+        return @intFromBool(glib.SOURCE_CONTINUE);
     }
 
     fn private(view: *View) *Private {
@@ -608,7 +736,7 @@ pub const View = extern struct {
             class.bindTemplateChildPrivate("box", .{});
             class.bindTemplateChildPrivate("drawing_area", .{});
             class.bindTemplateChildPrivate("color_picker", .{});
-            signals.solved.impl.register(.{});
+            class.bindTemplateChildPrivate("solution_label", .{});
         }
 
         fn bindTemplateChildPrivate(class: *Class, comptime name: [:0]const u8, comptime options: gtk.ext.BindTemplateChildOptions) void {
@@ -913,4 +1041,9 @@ pub const ColorButton = extern struct {
 fn setSourceColor(cr: *cairo.Context, color: pbn.Color) void {
     const r, const g, const b = color.rgbFloat();
     cr.setSourceRgb(r, g, b);
+}
+
+fn setSourceColorAlpha(cr: *cairo.Context, color: pbn.Color, alpha: f64) void {
+    const r, const g, const b = color.rgbFloat();
+    cr.setSourceRgba(r, g, b, alpha);
 }

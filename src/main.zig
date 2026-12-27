@@ -155,7 +155,6 @@ const ApplicationWindow = extern struct {
         _ = gtk.Button.signals.clicked.connect(win.private().library_menu_button, *ApplicationWindow, &handleLibraryMenuButtonClicked, win, .{});
         _ = gtk.ListBox.signals.row_activated.connect(win.private().library_list, *ApplicationWindow, &handleLibraryRowActivated, win, .{});
         _ = gtk.ListBox.signals.row_activated.connect(win.private().puzzle_list, *ApplicationWindow, &handlePuzzleRowActivated, win, .{});
-        _ = View.signals.solved.connect(win.private().view, *ApplicationWindow, &handlePuzzleSolved, win, .{});
 
         gtk.Window.setFocus(win.as(gtk.Window), win.private().view.as(gtk.Widget));
 
@@ -380,11 +379,6 @@ const ApplicationWindow = extern struct {
         const state = &(win.private().puzzle_state orelse return);
         state.puzzle = @fromBackingInt(@intCast(row.getIndex() + 1));
         win.loadPuzzle();
-    }
-
-    fn handlePuzzleSolved(_: *View, win: *ApplicationWindow) callconv(.c) void {
-        const state = win.private().puzzle_state orelse return;
-        adw.ToastOverlay.addToast(win.private().toast_overlay, adw.Toast.new(state.set.description(state.puzzle) orelse "Congratulations!"));
     }
 
     fn setPuzzleActionsEnabled(win: *ApplicationWindow, enabled: bool) void {

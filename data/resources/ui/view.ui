@@ -13,6 +13,13 @@
           </object>
         </child>
         <child>
+          <object class="GtkLabel" id="solution_label">
+            <property name="visible">false</property>
+            <property name="halign">center</property>
+            <property name="wrap">true</property>
+          </object>
+        </child>
+        <child>
           <object class="NonogramsColorPicker" id="color_picker">
             <property name="halign">center</property>
           </object>
